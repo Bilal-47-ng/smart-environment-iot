@@ -1,0 +1,36 @@
+
+# Variables d'environnement
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+ml_env/
+
+# Donnees PostgreSQL
+postgres/data/
+
+# Donnees et journaux Mosquitto
+mosquitto/data/
+mosquitto/log/
+mosquitto/config/passwordfile*
+!mosquitto/config/mosquitto.conf
+
+# Donnees Node-RED
+nodered/data/
+
+# Fichiers temporaires
+*.log
+*.tmp
+*.backup.*
+
+# IDE
+.vscode/
+.idea/
+
+# Systemes
+.DS_Store

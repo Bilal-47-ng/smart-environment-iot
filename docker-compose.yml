@@ -1,0 +1,35 @@
+name: smart-environment
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports:
+      - "1884:1883"
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - ./mosquitto/data:/mosquitto/data
+      - ./mosquitto/log:/mosquitto/log
+
+  postgres:
+    image: postgres:17
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+    volumes:
+      - ./postgres/data:/var/lib/postgresql/data
+
+  nodered:
+    image: nodered/node-red:latest
+    ports:
+      - "1881:1880"
+    environment:
+      NODE_RED_ADMIN_USERNAME: ${NODE_RED_ADMIN_USERNAME}
+      NODE_RED_ADMIN_PASSWORD_HASH: ${NODE_RED_ADMIN_PASSWORD_HASH}
+      NODE_RED_CREDENTIAL_SECRET: ${NODE_RED_CREDENTIAL_SECRET}
+
+    volumes:
+      - ./nodered/data:/data
+      - ./nodered/config/settings.js:/data/settings.js:ro
