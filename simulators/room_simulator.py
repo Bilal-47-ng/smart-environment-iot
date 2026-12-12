@@ -3,13 +3,14 @@ import os
 import json
 import time
 import random
+import threading
 from pathlib import Path
 from datetime import datetime, timezone
 
 import paho.mqtt.client as mqtt
 
 
-# 1. Chargement du fichier .env
+# 1. Chargement de la configuration
 
 RACINE_PROJET = Path(__file__).resolve().parent.parent
 FICHIER_ENV = RACINE_PROJET / ".env"
@@ -17,6 +18,7 @@ FICHIER_ENV = RACINE_PROJET / ".env"
 
 def charger_configuration():
     """Charger les variables du fichier .env."""
+
     if not FICHIER_ENV.exists():
         return
 
@@ -90,9 +92,11 @@ SUJET_COMMANDES = (
 )
 
 
-# 4. Etat de la ventilation
+# 4. Etat de la ventilation et de la connexion
 
 VENTILATION_ACTIVE = False
+
+CONNEXION_MQTT = threading.Event()
 
 
 # 5. Generation des mesures
@@ -195,10 +199,9 @@ def connecter_au_broker(
 ):
 
     if code.is_failure:
+        CONNEXION_MQTT.clear()
         print(f"[MQTT] Echec de connexion : {code}")
         return
-
-    print(f"[MQTT] Connecte au broker : {BROKER_MQTT}:{PORT_MQTT}")
 
     resultat, identifiant = client.subscribe(
         SUJET_COMMANDES,
@@ -206,9 +209,30 @@ def connecter_au_broker(
     )
 
     if resultat == mqtt.MQTT_ERR_SUCCESS:
+        CONNEXION_MQTT.set()
+
+        print(
+            f"[MQTT] Connecte au broker : "
+            f"{BROKER_MQTT}:{PORT_MQTT}"
+        )
         print(f"[MQTT] Abonnement : {SUJET_COMMANDES}")
+
     else:
+        CONNEXION_MQTT.clear()
         print("[MQTT] Erreur lors de l'abonnement.")
+
+
+def deconnecter_du_broker(
+    client,
+    donnees,
+    drapeaux,
+    code,
+    proprietes
+):
+
+    CONNEXION_MQTT.clear()
+
+    print("[MQTT] Connexion interrompue.")
 
 
 # 8. Creation du client MQTT
@@ -224,6 +248,7 @@ client_mqtt.username_pw_set(
 )
 
 client_mqtt.on_connect = connecter_au_broker
+client_mqtt.on_disconnect = deconnecter_du_broker
 client_mqtt.on_message = recevoir_commande
 
 
@@ -250,10 +275,21 @@ def demarrer_simulateur():
         client_mqtt.loop_start()
         connexion_demarre = True
 
+        print("[MQTT] Attente de la connexion...")
+
+        if not CONNEXION_MQTT.wait(timeout=15):
+            raise TimeoutError(
+                "Impossible de se connecter au broker MQTT."
+            )
+
         while True:
 
-            mesures = generer_mesures()
+            if not CONNEXION_MQTT.is_set():
+                print("[MQTT] Attente du retablissement de la connexion...")
+                time.sleep(1)
+                continue
 
+            mesures = generer_mesures()
             donnees_json = json.dumps(mesures)
 
             resultat = client_mqtt.publish(
@@ -264,13 +300,20 @@ def demarrer_simulateur():
 
             if resultat.rc == mqtt.MQTT_ERR_SUCCESS:
 
-                print(
-                    f"[{ID_SALLE}] "
-                    f"Temperature: {mesures['temperature']} C | "
-                    f"Humidity: {mesures['humidity']} % | "
-                    f"CO2: {mesures['co2']} ppm | "
-                    f"Ventilation: {VENTILATION_ACTIVE}"
-                )
+                resultat.wait_for_publish(timeout=5)
+
+                if resultat.is_published():
+
+                    print(
+                        f"[{ID_SALLE}] "
+                        f"Temperature: {mesures['temperature']} C | "
+                        f"Humidity: {mesures['humidity']} % | "
+                        f"CO2: {mesures['co2']} ppm | "
+                        f"Ventilation: {VENTILATION_ACTIVE}"
+                    )
+
+                else:
+                    print("[MQTT] Delai depasse lors de la publication.")
 
             else:
                 print("[MQTT] Erreur lors de l'envoi des mesures.")
@@ -284,6 +327,8 @@ def demarrer_simulateur():
         print(f"[ERREUR] {erreur}")
 
     finally:
+        CONNEXION_MQTT.clear()
+
         if connexion_demarre:
             client_mqtt.disconnect()
             client_mqtt.loop_stop()
