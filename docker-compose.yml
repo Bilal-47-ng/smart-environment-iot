@@ -34,6 +34,7 @@ services:
 
   gateway:
     image: smart-environment-python:1.0
+    build: .
     command: ["python", "-u", "gateway/gateway.py"]
     environment:
       MQTT_HOST: mosquitto
