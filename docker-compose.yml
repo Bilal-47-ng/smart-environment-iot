@@ -12,14 +12,13 @@ services:
 
   postgres:
     image: postgres:17
-
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-
     volumes:
       - ./postgres/data:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
 
   nodered:
     image: nodered/node-red:latest
@@ -29,7 +28,57 @@ services:
       NODE_RED_ADMIN_USERNAME: ${NODE_RED_ADMIN_USERNAME}
       NODE_RED_ADMIN_PASSWORD_HASH: ${NODE_RED_ADMIN_PASSWORD_HASH}
       NODE_RED_CREDENTIAL_SECRET: ${NODE_RED_CREDENTIAL_SECRET}
-
     volumes:
       - ./nodered/data:/data
       - ./nodered/config/settings.js:/data/settings.js:ro
+
+  gateway:
+    image: smart-environment-python:1.0
+    command: ["python", "-u", "gateway/gateway.py"]
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_USERNAME: ${MQTT_USERNAME}
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
+    depends_on:
+      - mosquitto
+    restart: unless-stopped
+
+  simulator_room_a:
+    image: smart-environment-python:1.0
+    command: ["python", "-u", "simulators/room_simulator.py"]
+    environment:
+      ROOM_ID: room_a
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_USERNAME: ${MQTT_USERNAME}
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
+    depends_on:
+      - mosquitto
+    restart: unless-stopped
+
+  simulator_room_b:
+    image: smart-environment-python:1.0
+    command: ["python", "-u", "simulators/room_simulator.py"]
+    environment:
+      ROOM_ID: room_b
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_USERNAME: ${MQTT_USERNAME}
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
+    depends_on:
+      - mosquitto
+    restart: unless-stopped
+
+  simulator_room_c:
+    image: smart-environment-python:1.0
+    command: ["python", "-u", "simulators/room_simulator.py"]
+    environment:
+      ROOM_ID: room_c
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_USERNAME: ${MQTT_USERNAME}
+      MQTT_PASSWORD: ${MQTT_PASSWORD}
+    depends_on:
+      - mosquitto
+    restart: unless-stopped
